@@ -24,9 +24,9 @@ fi
 echo '{ "baseUrl": "'${CYPRESS_BASE_URL}'", "DBHOST": "'${CYPRESS_DBHOST}'", "DBUSERNAME": "'$CYPRESS_DBUSERNAME'","DBPASSWORD": "'$CYPRESS_DBPASSWORD'","DBNAME": "'$CYPRESS_DBNAME'",  "FILESDIR": "'$CYPRESS_FILESDIR'"}' > cypress.env.json
 
 if [[ "$NODE_VERSION" -gt "13"  ]]; then
-  npx cypress run --headless --browser chrome --config '{"specPattern":["lib/pkp/cypress/tests/integration/**/*.cy.js"]}'
+  npx cypress run --headless --browser "${PKP_CYPRESS_BROWSER:-chrome}" --config '{"specPattern":["lib/pkp/cypress/tests/integration/**/*.cy.js"]}'
   if [ -d "cypress/tests/integration" ]; then
-    npx cypress run --headless --browser chrome --config '{"specPattern":["cypress/tests/integration/**/*.cy.js"]}'
+    npx cypress run --headless --browser "${PKP_CYPRESS_BROWSER:-chrome}" --config '{"specPattern":["cypress/tests/integration/**/*.cy.js"]}'
   fi
 fi
 

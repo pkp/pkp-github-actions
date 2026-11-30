@@ -240,6 +240,21 @@ runs:
         ${{ github.workspace }}/pkp-github-actions/.github/actions/run-http-server.sh
       shell: bash
 
+    # Chrome 158 breaks Cypress before 15.21.2 / 16.3.0 (pkp/pkp-lib#13907):
+    # run Cypress on Chrome 157 until the applications update Cypress.
+    - name: Install Chrome 157 for Cypress
+      id: setup-chrome
+      uses: browser-actions/setup-chrome@v1
+      with:
+        chrome-version: 157
+        install-dependencies: false
+
+    - name: Use Chrome 157 for Cypress
+      run: |
+        echo "PKP_CYPRESS_BROWSER=${{ steps.setup-chrome.outputs.chrome-path }}" >> $GITHUB_ENV
+        "${{ steps.setup-chrome.outputs.chrome-path }}" --version
+      shell: bash
+
     - name: Prepare test environment
       run: |
         echo "Prepare test environment"

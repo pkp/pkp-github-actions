@@ -17,7 +17,7 @@ fi
 
 
 if [[ "$NODE_VERSION" -gt "13"  ]]; then
-  npx cypress run --headless --browser chrome --config '{"specPattern":["cypress/tests/data/**/*.cy.js"]}'
+  npx cypress run --headless --browser "${PKP_CYPRESS_BROWSER:-chrome}" --config '{"specPattern":["cypress/tests/data/**/*.cy.js"]}'
 fi
 
 # Cypress 5.6 (stable-3_3_0) breaks on Chrome 144+; use its bundled Electron instead.

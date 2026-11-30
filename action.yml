@@ -240,6 +240,46 @@ runs:
         ${{ github.workspace }}/pkp-github-actions/.github/actions/run-http-server.sh
       shell: bash
 
+    # Chrome 158 breaks Cypress before 15.21.2 / 16.3.0 (pkp/pkp-lib#13907):
+    # run Cypress on Chrome 157 until the applications update Cypress.
+    - name: Install Chrome 157 for Cypress
+      id: setup-chrome
+      uses: browser-actions/setup-chrome@v1
+      with:
+        chrome-version: 157
+        install-dependencies: false
+
+    # Cypress 12 reads "Google Chrome for Testing 157..." as version "for" and
+    # then launches Chrome in a headless mode it no longer has, so the wrapper
+    # reports the version the way Cypress expects. It also turns off Chrome's
+    # unload deprecation, which stops Cypress 12 from waiting for page loads
+    # (Cypress 15.21.2 / 16.3.0 do the same).
+    - name: Use Chrome 157 for Cypress
+      run: |
+        chrome="${{ steps.setup-chrome.outputs.chrome-path }}"
+        version=$("$chrome" --version | grep -oE '[0-9]+(\.[0-9]+)+')
+        wrapper="$RUNNER_TEMP/cypress-chrome/chrome"
+        mkdir -p "$(dirname "$wrapper")"
+        cat > "$wrapper" <<'WRAPPER'
+        #!/bin/bash
+        if [ "$1" = "--version" ]; then echo "Google Chrome @VERSION@"; exit 0; fi
+        features="DeprecateUnload,DeprecateUnloadByBucket"
+        args=()
+        for arg in "$@"; do
+          case "$arg" in
+            --disable-features=*) features="$features,${arg#--disable-features=}" ;;
+            *) args+=("$arg") ;;
+          esac
+        done
+        exec "@CHROME@" "${args[@]}" "--disable-features=$features"
+        WRAPPER
+        sed -i -e "s|@VERSION@|$version|" -e "s|@CHROME@|$chrome|" "$wrapper"
+        chmod +x "$wrapper"
+        cat "$wrapper"
+        "$wrapper" --version
+        echo "PKP_CYPRESS_BROWSER=$wrapper" >> $GITHUB_ENV
+      shell: bash
+
     - name: Prepare test environment
       run: |
         echo "Prepare test environment"

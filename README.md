@@ -297,7 +297,7 @@ gh workflow run submodule-update.yml -R pkp/ojs
 
 With `-f dry_run=true` it only reports what it would commit.
 
-A pointer is only ever moved forward. When an application points at a commit that is not on the library branch and was not merged by a pull request, the run fails and leaves that pointer alone.
+A pointer is never moved backwards. When an application points at a commit that is not on the library branch and was not merged by a pull request, the pointer is moved to the branch like any other, and the commit message and a warning on the run say so: whatever only that commit had is no longer in the application.
 
 The action uses no stored secret. It commits with the token GitHub gives each workflow run, which is limited to the application's own repository and to that run. A commit made with that token starts no workflows, so the action starts the ones a push to the branch would have started: `main.yml`, `e2e-tests.yml` and `test-vps-deploy.yaml`, which need a `workflow_dispatch` trigger for that.
 

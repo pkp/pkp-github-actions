@@ -87,7 +87,6 @@ for attempt in 1 2 3 4 5; do
 	head=$(gh api "repos/$app/git/ref/heads/$branch" --jq .object.sha)
 	entries='[]'
 	body=''
-	stuck=0
 	ui_repo=''
 	ui_sha=''
 
@@ -105,15 +104,19 @@ for attempt in 1 2 3 4 5; do
 			status=$(gh api "repos/$lib/compare/$current...$tip" --jq .status 2>/dev/null) || status=unknown
 			if [[ $status == behind ]]; then
 				report "$app $path: ${current:0:10} is ahead of $lib $lib_branch, left alone"
-			elif [[ $status != ahead ]] && ! merged_by_pull_request "$lib" "$current"; then
-				echo "::error::$app $path is at ${current:0:10}, which is not on $lib $lib_branch ($status). Not moved."
-				stuck=1
 			else
 				target=$tip
 				entries=$(jq -c --arg path "$path" --arg sha "$tip" \
 					'. + [{path: $path, mode: "160000", type: "commit", sha: $sha}]' <<< "$entries")
-				body+="$path: https://github.com/$lib/compare/${current:0:10}...${tip:0:10}"$'\n'
+				body+="$path: https://github.com/$lib/compare/${current:0:10}...${tip:0:10}"
 				report "$app $path: ${current:0:10} -> ${tip:0:10}"
+				# The application was at a commit that never reached the branch. It is
+				# brought to the branch all the same, and the commit says so.
+				if [[ $status != ahead ]] && ! merged_by_pull_request "$lib" "$current"; then
+					body+=" (${current:0:10} was not on $lib_branch)"
+					echo "::warning::$app $path was at ${current:0:10}, which is not on $lib $lib_branch. What only that commit had is no longer in $app."
+				fi
+				body+=$'\n'
 			fi
 		fi
 
@@ -145,7 +148,7 @@ for attempt in 1 2 3 4 5; do
 	fi
 
 	if [[ $entries == '[]' && -z $lock ]]; then
-		exit $stuck
+		exit 0
 	fi
 
 	if [[ $entries == '[]' ]]; then
@@ -160,7 +163,7 @@ for attempt in 1 2 3 4 5; do
 		if [[ -n $lock ]]; then
 			diff "$work/package-lock.json.before" "$lock" | grep -c '^[<>]' | sed 's/^/package-lock.json lines changed: /'
 		fi
-		exit $stuck
+		exit 0
 	fi
 
 	if [[ -n $lock ]]; then
@@ -179,7 +182,7 @@ for attempt in 1 2 3 4 5; do
 	if gh api -X PATCH "repos/$app/git/refs/heads/$branch" -f sha="$commit" -F force=false > /dev/null; then
 		report "$app $branch: ${head:0:10} -> ${commit:0:10}"
 		if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "updated=true" >> "$GITHUB_OUTPUT"; fi
-		exit $stuck
+		exit 0
 	fi
 	echo "$app $branch moved during the update, trying again ($attempt)"
 done

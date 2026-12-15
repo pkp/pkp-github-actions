@@ -254,6 +254,53 @@ steps:
 
 
 
+## Submodule updates
+
+The `submodule-update` action moves the `lib/pkp` and `lib/ui-library` submodule pointers of ojs, omp or ops to the tips of pkp-lib and ui-library, and brings `package-lock.json` in line with ui-library's by `npm run sync-lock`. All of it is one `Submodule update` commit on the branch the workflow runs on, and there is no commit when nothing is behind.
+
+Each application has a `submodule-update` workflow that uses it:
+
+```yml
+name: submodule-update
+run-name: Submodule update (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only report what would be committed
+        type: boolean
+        default: false
+
+concurrency:
+  group: submodule-update-${{ github.ref_name }}
+
+permissions:
+  contents: write # to commit the update
+  actions: write # to start the workflows a push would have started
+
+jobs:
+  update:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: pkp/pkp-github-actions/submodule-update@v1
+        with:
+          dry_run: ${{ inputs.dry_run }}
+```
+
+Run it from the application's Actions tab (`Run workflow`), or with:
+
+```bash
+gh workflow run submodule-update.yml -R pkp/ojs
+```
+
+With `-f dry_run=true` it only reports what it would commit.
+
+A pointer is only ever moved forward. When an application points at a commit that is not on the library branch and was not merged by a pull request, the run fails and leaves that pointer alone.
+
+The action uses no stored secret. It commits with the token GitHub gives each workflow run, which is limited to the application's own repository and to that run. A commit made with that token starts no workflows, so the action starts the ones a push to the branch would have started: `main.yml`, `e2e-tests.yml` and `test-vps-deploy.yaml`, which need a `workflow_dispatch` trigger for that.
+
 ## References
 -  https://github.blog/2022-05-09-supercharging-github-actions-with-job-summaries/
 

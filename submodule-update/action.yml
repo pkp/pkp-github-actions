@@ -1,0 +1,45 @@
+name: Submodule update
+description: >-
+  Moves the lib/pkp and lib/ui-library submodule pointers of ojs, omp or ops
+  to the tips of pkp-lib and ui-library and brings package-lock.json in line
+  with ui-library's, as one commit on the branch the workflow runs on.
+
+inputs:
+  dry_run:
+    description: Only report what would be committed
+    default: 'false'
+  library_branch:
+    description: >-
+      Branch of pkp-lib and ui-library to follow. The branch the workflow runs
+      on unless given.
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # npm 10.9 or newer, which package-lock.json is written with
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+
+    - id: update
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/submodule-update.sh" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$LIBRARY_BRANCH"'
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DRY_RUN: ${{ inputs.dry_run == 'true' && '1' || '' }}
+        LIBRARY_BRANCH: ${{ inputs.library_branch || github.ref_name }}
+
+    # A commit made with the workflow's own token starts no workflows, so the
+    # ones a push to the branch starts are started here.
+    - if: steps.update.outputs.updated == 'true'
+      shell: bash
+      run: |
+        failed=0
+        gh workflow run main.yml --ref "$GITHUB_REF_NAME" || failed=1
+        gh workflow run e2e-tests.yml --ref "$GITHUB_REF_NAME" || failed=1
+        gh workflow run test-vps-deploy.yaml --ref "$GITHUB_REF_NAME" -f branch="$GITHUB_REF_NAME" || failed=1
+        exit $failed
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GH_REPO: ${{ github.repository }}

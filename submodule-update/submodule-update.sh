@@ -161,7 +161,7 @@ for attempt in 1 2 3 4 5; do
 		echo "Dry run, would commit on $app $branch (${head:0:10}):"
 		echo "$message"
 		if [[ -n $lock ]]; then
-			diff "$work/package-lock.json.before" "$lock" | grep -c '^[<>]' | sed 's/^/package-lock.json lines changed: /'
+			{ diff "$work/package-lock.json.before" "$lock" || true; } | grep -c '^[<>]' | sed 's/^/package-lock.json lines changed: /'
 		fi
 		exit 0
 	fi

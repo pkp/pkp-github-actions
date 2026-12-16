@@ -266,11 +266,6 @@ run-name: Submodule update (${{ github.ref_name }})
 
 on:
   workflow_dispatch:
-    inputs:
-      dry_run:
-        description: Only report what would be committed
-        type: boolean
-        default: false
 
 concurrency:
   group: submodule-update-${{ github.ref_name }}
@@ -285,8 +280,6 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: pkp/pkp-github-actions/submodule-update@v1
-        with:
-          dry_run: ${{ inputs.dry_run }}
 ```
 
 Run it from the application's Actions tab (`Run workflow`), or with:
@@ -295,7 +288,11 @@ Run it from the application's Actions tab (`Run workflow`), or with:
 gh workflow run submodule-update.yml -R pkp/ojs
 ```
 
-With `-f dry_run=true` it only reports what it would commit.
+To see what it would commit without committing anything, run the script of the action from a checkout of this repository. It needs `gh`, `jq` and npm 10.9 or newer:
+
+```bash
+DRY_RUN=1 submodule-update/submodule-update.sh pkp/ojs main
+```
 
 A pointer is never moved backwards. When an application points at a commit that is not on the library branch and was not merged by a pull request, the pointer is moved to the branch like any other, and the commit message and a warning on the run say so: whatever only that commit had is no longer in the application.
 

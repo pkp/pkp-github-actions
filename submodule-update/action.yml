@@ -5,9 +5,6 @@ description: >-
   with ui-library's, as one commit on the branch the workflow runs on.
 
 inputs:
-  dry_run:
-    description: Only report what would be committed
-    default: 'false'
   library_branch:
     description: >-
       Branch of pkp-lib and ui-library to follow. The branch the workflow runs
@@ -27,7 +24,6 @@ runs:
       run: '"$GITHUB_ACTION_PATH/submodule-update.sh" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$LIBRARY_BRANCH"'
       env:
         GH_TOKEN: ${{ github.token }}
-        DRY_RUN: ${{ inputs.dry_run == 'true' && '1' || '' }}
         LIBRARY_BRANCH: ${{ inputs.library_branch || github.ref_name }}
 
     # A commit made with the workflow's own token starts no workflows, so the

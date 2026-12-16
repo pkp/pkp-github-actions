@@ -254,6 +254,50 @@ steps:
 
 
 
+## Submodule updates
+
+The `submodule-update` action moves the `lib/pkp` and `lib/ui-library` submodule pointers of ojs, omp or ops to the tips of pkp-lib and ui-library, and brings `package-lock.json` in line with ui-library's by `npm run sync-lock`. All of it is one `Submodule update` commit on the branch the workflow runs on, and there is no commit when nothing is behind.
+
+Each application has a `submodule-update` workflow that uses it:
+
+```yml
+name: submodule-update
+run-name: Submodule update (${{ github.ref_name }})
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: submodule-update-${{ github.ref_name }}
+
+permissions:
+  contents: write # to commit the update
+  actions: write # to start the workflows a push would have started
+
+jobs:
+  update:
+    if: github.ref_name == 'main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: pkp/pkp-github-actions/submodule-update@v1
+```
+
+Run it from the application's Actions tab (`Run workflow`), or with:
+
+```bash
+gh workflow run submodule-update.yml -R pkp/ojs
+```
+
+To see what it would commit without committing anything, run the script of the action from a checkout of this repository. It needs `gh`, `jq` and npm 10.9 or newer:
+
+```bash
+DRY_RUN=1 submodule-update/submodule-update.sh pkp/ojs main
+```
+
+A pointer is never moved backwards. When an application points at a commit that is not on the library branch and was not merged by a pull request, the pointer is moved to the branch like any other, and the commit message and a warning on the run say so: whatever only that commit had is no longer in the application.
+
+The action uses no stored secret. It commits with the token GitHub gives each workflow run, which is limited to the application's own repository and to that run. A commit made with that token starts no workflows, so the action starts the ones a push to the branch would have started: `main.yml`, `e2e-tests.yml` and `test-vps-deploy.yaml`, which need a `workflow_dispatch` trigger for that.
+
 ## References
 -  https://github.blog/2022-05-09-supercharging-github-actions-with-job-summaries/
 

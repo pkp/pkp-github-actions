@@ -287,6 +287,10 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-24.04
+    # Holds SUBMODULE_UPDATE_TOKEN, and gives it to runs from main only
+    environment:
+      name: submodule-update
+      deployment: false # nothing is deployed, so no deployment record
     steps:
       - uses: pkp/pkp-github-actions/submodule-update@v1
         with:
@@ -308,7 +312,9 @@ DRY_RUN=1 submodule-update/submodule-update.sh pkp/ojs main
 
 A pointer is never moved backwards. When an application points at a commit that is not on the library branch and was not merged by a pull request, the pointer is moved to the branch like any other, and the commit message and a warning on the run say so: whatever only that commit had is no longer in the application.
 
-The commit is created with the token GitHub gives each workflow run, which is limited to the application's own repository and to that run. A branch moved with that token starts no workflows, so the last step, moving the branch to the new commit, is done with `SUBMODULE_UPDATE_TOKEN`: a secret of the application's repository that holds a token of an account that can push to the branch, with read and write access to the contents of the repository and to nothing else. That makes it a push like any other, and the application's own workflows run on the commit.
+The commit is created with the token GitHub gives each workflow run, which is limited to the application's own repository and to that run. A branch moved with that token starts no workflows, so the last step, moving the branch to the new commit, is done with `SUBMODULE_UPDATE_TOKEN`: a token of an account that can push to the branch, with read and write access to the contents of the repository and to nothing else. That makes it a push like any other, and the application's own workflows run on the commit.
+
+The token is a secret of an environment of the application's repository, named `submodule-update`, whose deployment branches are limited to `main`. The workflow always runs from `main`, whichever branch it updates, so it can read the secret, and a copy of the workflow on any other branch cannot. Stored as a secret of the repository instead, the token would be readable from every branch.
 
 ## References
 -  https://github.blog/2022-05-09-supercharging-github-actions-with-job-summaries/

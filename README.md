@@ -256,7 +256,7 @@ steps:
 
 ## Submodule updates
 
-The `submodule-update` action moves the `lib/pkp` and `lib/ui-library` submodule pointers of a branch of ojs, omp or ops to the tips of the same branch of pkp-lib and ui-library: the application's `main` follows the libraries' `main`, its `stable-3_5_0` their `stable-3_5_0`. It also brings `package-lock.json` in line with ui-library's by `npm run sync-lock`, in an application that has that script. All of it is one `Submodule update` commit, and there is no commit when nothing is behind.
+The `submodule-update` action moves the `lib/pkp` and `lib/ui-library` submodule pointers of a branch of ojs, omp or ops to the tips of the same branch of pkp-lib and ui-library: the application's `main` follows the libraries' `main`, its `stable-3_5_0` their `stable-3_5_0`. A branch that is missing in the application or in one of the libraries ends the run with an error, before anything is done. It also brings `package-lock.json` in line with ui-library's by `npm run sync-lock`, in an application that has that script. All of it is one `Submodule update` commit, and there is no commit when nothing is behind.
 
 Each application has a `submodule-update` workflow on its `main` branch that uses it:
 
@@ -273,7 +273,10 @@ on:
         default: main
         options:
           - main
+          - stable-3_6_0
           - stable-3_5_0
+          - stable-3_4_0
+          - stable-3_3_0
 
 concurrency:
   group: submodule-update-${{ inputs.branch }}

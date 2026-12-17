@@ -86,6 +86,14 @@ sync_lock() {
 	}
 }
 
+# The branch has to exist in the application and in each library
+for repo in "$app" $(for pair in $SUBMODULES; do echo "${pair#*=}"; done); do
+	if ! gh api "repos/$repo/git/ref/heads/$branch" > /dev/null 2>&1; then
+		echo "::error::$repo has no branch $branch, nothing is done"
+		exit 1
+	fi
+done
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 

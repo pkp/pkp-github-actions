@@ -1,15 +1,22 @@
 name: Submodule update
 description: >-
-  Moves the lib/pkp and lib/ui-library submodule pointers of ojs, omp or ops
-  to the tips of pkp-lib and ui-library and brings package-lock.json in line
-  with ui-library's, as one commit on the branch the workflow runs on.
+  Moves the lib/pkp and lib/ui-library submodule pointers of a branch of ojs,
+  omp or ops to the tips of the same branch of pkp-lib and ui-library, and
+  brings package-lock.json in line with ui-library's, as one commit.
 
 inputs:
-  library_branch:
+  branch:
     description: >-
-      Branch of pkp-lib and ui-library to follow. The branch the workflow runs
-      on unless given.
-    default: ''
+      Branch to update. The application's branch follows the branch of the
+      same name of pkp-lib and ui-library.
+    default: ${{ github.ref_name }}
+  token:
+    description: >-
+      Token of an account that can push to the branch, with read and write
+      access to the contents of the repository. The branch is moved to the
+      new commit with it, so that the application's workflows start as they
+      do for any push.
+    required: true
 
 runs:
   using: composite
@@ -19,23 +26,14 @@ runs:
       with:
         node-version: 22
 
-    - id: update
-      shell: bash
-      run: '"$GITHUB_ACTION_PATH/submodule-update.sh" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" "$LIBRARY_BRANCH"'
-      env:
-        GH_TOKEN: ${{ github.token }}
-        LIBRARY_BRANCH: ${{ inputs.library_branch || github.ref_name }}
-
-    # A commit made with the workflow's own token starts no workflows, so the
-    # ones a push to the branch starts are started here.
-    - if: steps.update.outputs.updated == 'true'
-      shell: bash
+    - shell: bash
       run: |
-        failed=0
-        gh workflow run main.yml --ref "$GITHUB_REF_NAME" || failed=1
-        gh workflow run e2e-tests.yml --ref "$GITHUB_REF_NAME" || failed=1
-        gh workflow run test-vps-deploy.yaml --ref "$GITHUB_REF_NAME" -f branch="$GITHUB_REF_NAME" || failed=1
-        exit $failed
+        if [[ -z $PUSH_TOKEN ]]; then
+          echo "::error::No token to push with. Without one the commit would start no workflows, so nothing is done."
+          exit 1
+        fi
+        "$GITHUB_ACTION_PATH/submodule-update.sh" "$GITHUB_REPOSITORY" "$BRANCH"
       env:
         GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
+        PUSH_TOKEN: ${{ inputs.token }}
+        BRANCH: ${{ inputs.branch }}

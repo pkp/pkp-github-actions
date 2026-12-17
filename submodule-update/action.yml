@@ -12,7 +12,7 @@ inputs:
     default: ${{ github.ref_name }}
   token:
     description: >-
-      Token of an account that can push to the branch, with read and write
+      Token of a GitHub App or an account that can push to the branch, with read and write
       access to the contents of the repository. The branch is moved to the
       new commit with it, so that the application's workflows start as they
       do for any push.

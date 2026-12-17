@@ -287,15 +287,25 @@ permissions:
 jobs:
   update:
     runs-on: ubuntu-24.04
-    # Holds SUBMODULE_UPDATE_TOKEN, and gives it to runs from main only
+    # The place for APP_PRIVATE_KEY: limited to main, it keeps the key from
+    # workflows on other branches
     environment:
       name: submodule-update
       deployment: false # nothing is deployed, so no deployment record
     steps:
+      # A token of the app for this run and this repository. Moving the branch
+      # with it is a push like any other, so the workflows run on the commit.
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - uses: pkp/pkp-github-actions/submodule-update@v1
         with:
           branch: ${{ inputs.branch }}
-          token: ${{ secrets.SUBMODULE_UPDATE_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
 ```
 
 Run it from the application's Actions tab (`Run workflow`), or with:
@@ -312,9 +322,11 @@ DRY_RUN=1 submodule-update/submodule-update.sh pkp/ojs main
 
 A pointer is never moved backwards. When an application points at a commit that is not on the library branch and was not merged by a pull request, the pointer is moved to the branch like any other, and the commit message and a warning on the run say so: whatever only that commit had is no longer in the application.
 
-The commit is created with the token GitHub gives each workflow run, which is limited to the application's own repository and to that run. A branch moved with that token starts no workflows, so the last step, moving the branch to the new commit, is done with `SUBMODULE_UPDATE_TOKEN`: a token of an account that can push to the branch, with read and write access to the contents of the repository and to nothing else. That makes it a push like any other, and the application's own workflows run on the commit.
+The commit is created with the token GitHub gives each workflow run, which is limited to the application's own repository and to that run. A branch moved with that token starts no workflows, so the last step, moving the branch to the new commit, is done with a token of a GitHub App that is installed on the application's repository with read and write access to its contents and to nothing else. That makes it a push like any other, and the application's own workflows run on the commit.
 
-The token is a secret of an environment of the application's repository, named `submodule-update`, whose deployment branches are limited to `main`. The workflow always runs from `main`, whichever branch it updates, so it can read the secret, and a copy of the workflow on any other branch cannot. Stored as a secret of the repository instead, the token would be readable from every branch.
+The workflow makes that token at the start of each run, from the app's client ID (the `APP_CLIENT_ID` variable) and private key (the `APP_PRIVATE_KEY` secret). The token is limited to the application's repository and to its contents, and ends with the run.
+
+The private key belongs in an environment of the application's repository, named `submodule-update`, whose deployment branches are limited to `main`. The workflow always runs from `main`, whichever branch it updates, so it can read the key there, and a copy of the workflow on any other branch cannot. Stored as a secret of the repository instead, the key is readable from every branch.
 
 ## References
 -  https://github.blog/2022-05-09-supercharging-github-actions-with-job-summaries/

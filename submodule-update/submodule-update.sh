@@ -22,7 +22,7 @@
 # Needs gh and jq, and npm 10.9 or newer for the lockfile.
 #
 # In a workflow GH_TOKEN is the workflow's own token, and a branch moved with
-# that token starts no workflows. PUSH_TOKEN is then the token of an account
+# that token starts no workflows. PUSH_TOKEN is then the token of a GitHub App or an account
 # that can push to the branch: moving the branch with it is a push like any
 # other and starts the workflows of the application. It is used for that one
 # request only.

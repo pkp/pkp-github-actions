@@ -7,16 +7,25 @@
 # Distributed under the GNU GPL v3. For full terms see the file docs/COPYING.
 #
 # Script to move an application's lib/pkp and lib/ui-library submodule pointers
-# to the tips of pkp-lib and ui-library, and to bring the application's
-# package-lock.json in line with ui-library's, all in one commit.
+# to the tips of the same branch of pkp-lib and ui-library, and to bring the
+# application's package-lock.json in line with ui-library's, all in one commit.
+# The application's main follows the libraries' main, its stable-3_5_0 their
+# stable-3_5_0, and so on.
 #
-# Usage: submodule-update.sh <owner/app> <branch> [<library branch>]
+# Usage: submodule-update.sh <owner/app> <branch>
 #   GH_TOKEN    token with contents:write on the application repository
+#   PUSH_TOKEN  token the branch is moved to the new commit with; GH_TOKEN
+#               unless given
 #   SUBMODULES  space separated "path=owner/repo" pairs (optional)
 #   DRY_RUN     when set, report what would be committed without writing
 #
-# The library branch is the application's branch unless given. Needs gh and jq,
-# and npm 10.9 or newer for the lockfile.
+# Needs gh and jq, and npm 10.9 or newer for the lockfile.
+#
+# In a workflow GH_TOKEN is the workflow's own token, and a branch moved with
+# that token starts no workflows. PUSH_TOKEN is then the token of a GitHub App or an account
+# that can push to the branch: moving the branch with it is a push like any
+# other and starts the workflows of the application. It is used for that one
+# request only.
 #
 # Works through the GitHub API: nothing is cloned, and the commit is made
 # without force, so when the branch moved in the meantime the update is
@@ -28,16 +37,13 @@ set -euo pipefail
 
 app=$1
 branch=$2
-lib_branch=${3:-$branch}
 SUBMODULES=${SUBMODULES:-"lib/pkp=pkp/pkp-lib lib/ui-library=pkp/ui-library"}
 ui_library=lib/ui-library
 
-for name in "$branch" "$lib_branch"; do
-	if [[ ! $name =~ ^[A-Za-z0-9._-]+$ ]]; then
-		echo "::error::Unexpected branch name: $name"
-		exit 1
-	fi
-done
+if [[ ! $branch =~ ^[A-Za-z0-9._-]+$ ]]; then
+	echo "::error::Unexpected branch name: $branch"
+	exit 1
+fi
 
 report() {
 	echo "$1"
@@ -56,7 +62,7 @@ fetch() {
 merged_by_pull_request() {
 	local merged
 	merged=$(gh api "repos/$1/commits/$2/pulls" \
-		--jq "[.[] | select(.merged_at != null and .base.ref == \"$lib_branch\")] | length" 2>/dev/null) || return 1
+		--jq "[.[] | select(.merged_at != null and .base.ref == \"$branch\")] | length" 2>/dev/null) || return 1
 	[[ $merged -gt 0 ]]
 }
 
@@ -74,11 +80,19 @@ sync_lock() {
 			fetch "$app" "$head" "$workspace/package.json" "$dir/$workspace/package.json"
 		fi
 	done
-	(cd "$dir" && env -u GH_TOKEN -u GITHUB_TOKEN npm run sync-lock > npm.log 2>&1) || {
+	(cd "$dir" && env -u GH_TOKEN -u GITHUB_TOKEN -u PUSH_TOKEN npm run sync-lock > npm.log 2>&1) || {
 		cat "$dir/npm.log"
 		return 1
 	}
 }
+
+# The branch has to exist in the application and in each library
+for repo in "$app" $(for pair in $SUBMODULES; do echo "${pair#*=}"; done); do
+	if ! gh api "repos/$repo/git/ref/heads/$branch" > /dev/null 2>&1; then
+		echo "::error::$repo has no branch $branch, nothing is done"
+		exit 1
+	fi
+done
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -93,7 +107,7 @@ for attempt in 1 2 3 4 5; do
 	for pair in $SUBMODULES; do
 		path=${pair%%=*}
 		lib=${pair#*=}
-		tip=$(gh api "repos/$lib/git/ref/heads/$lib_branch" --jq .object.sha)
+		tip=$(gh api "repos/$lib/git/ref/heads/$branch" --jq .object.sha)
 		current=$(gh api "repos/$app/contents/$path?ref=$head" --jq .sha)
 		target=$current
 
@@ -103,7 +117,7 @@ for attempt in 1 2 3 4 5; do
 			# How the branch tip relates to the commit the application is at
 			status=$(gh api "repos/$lib/compare/$current...$tip" --jq .status 2>/dev/null) || status=unknown
 			if [[ $status == behind ]]; then
-				report "$app $path: ${current:0:10} is ahead of $lib $lib_branch, left alone"
+				report "$app $path: ${current:0:10} is ahead of $lib $branch, left alone"
 			else
 				target=$tip
 				entries=$(jq -c --arg path "$path" --arg sha "$tip" \
@@ -113,8 +127,8 @@ for attempt in 1 2 3 4 5; do
 				# The application was at a commit that never reached the branch. It is
 				# brought to the branch all the same, and the commit says so.
 				if [[ $status != ahead ]] && ! merged_by_pull_request "$lib" "$current"; then
-					body+=" (${current:0:10} was not on $lib_branch)"
-					echo "::warning::$app $path was at ${current:0:10}, which is not on $lib $lib_branch. What only that commit had is no longer in $app."
+					body+=" (${current:0:10} was not on $branch)"
+					echo "::warning::$app $path was at ${current:0:10}, which is not on $lib $branch. What only that commit had is no longer in $app."
 				fi
 				body+=$'\n'
 			fi
@@ -179,10 +193,16 @@ for attempt in 1 2 3 4 5; do
 		'{message: $message, tree: $tree, parents: [$parent]}' \
 		| gh api "repos/$app/git/commits" --input - --jq .sha)
 
-	if gh api -X PATCH "repos/$app/git/refs/heads/$branch" -f sha="$commit" -F force=false > /dev/null; then
+	if refused=$(GH_TOKEN=${PUSH_TOKEN:-$GH_TOKEN} gh api -X PATCH "repos/$app/git/refs/heads/$branch" \
+		-f sha="$commit" -F force=false --jq .object.sha 2>&1); then
 		report "$app $branch: ${head:0:10} -> ${commit:0:10}"
-		if [[ -n ${GITHUB_OUTPUT:-} ]]; then echo "updated=true" >> "$GITHUB_OUTPUT"; fi
 		exit 0
+	fi
+	# Only a branch that moved is worth another try: a token that may not push
+	# to the branch, or a rule of the branch, would refuse the next one as well.
+	if ! grep -qi 'not a fast forward' <<< "$refused"; then
+		echo "::error::$app $branch could not be moved to ${commit:0:10}: ${refused##*gh: }"
+		exit 1
 	fi
 	echo "$app $branch moved during the update, trying again ($attempt)"
 done
